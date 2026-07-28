@@ -53,8 +53,7 @@ ames-housing-price-prediction/
 ├── tests/
 │   └── test_preprocessing.py
 └── docs/
-    └── superpowers/
-        └── specs/
+    └── specs/
 ```
 
 Responsibilities are deliberately narrow:
@@ -65,7 +64,7 @@ Responsibilities are deliberately narrow:
 - `tests/` protects the highest-risk preprocessing behavior.
 - `data/README.md` documents the dataset source, license, acquisition, and expected local layout.
 - `reports/figures/` contains only the figures selected for the README and final analysis.
-- `docs/superpowers/specs/` contains the approved design and future implementation plans.
+- `docs/specs/` contains the approved design and future implementation plans.
 
 ## 5. Notebook Rewrite
 
