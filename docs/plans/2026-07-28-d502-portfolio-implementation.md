@@ -1281,7 +1281,5 @@ Expected: clean working tree and an intentional sequence of foundation, preproce
 ## Execution Notes
 
 - Use the repository's command-scoped `safe.directory` exception when Git reports ownership mismatch; do not change the user's global Git configuration.
-- The empty local `docs/superpowers/` directory is not tracked and must not be added. Do not alter Windows ACLs solely to remove it.
-- Keep `docs/specs/` and `docs/plans/` neutral; no public repository path should contain a workflow-tool name.
 - The notebook rewrite must preserve valuable analytical ideas from the original work while using newly implemented code and independently generated explanations.
 - Do not create or connect a GitHub remote during implementation. Publication is a separate user-approved action.

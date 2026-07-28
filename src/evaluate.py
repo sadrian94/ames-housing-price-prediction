@@ -50,6 +50,34 @@ def build_error_analysis(
     return result
 
 
+def summarize_group_errors(
+    error_analysis: pd.DataFrame,
+    group_column: str,
+    min_count: int = 10,
+) -> pd.DataFrame:
+    if min_count < 1:
+        raise ValueError("min_count must be at least 1")
+    required = {group_column, "residual", "absolute_error"}
+    missing = sorted(required.difference(error_analysis.columns))
+    if missing:
+        raise ValueError(f"Missing group-error columns: {', '.join(missing)}")
+
+    summary = (
+        error_analysis.groupby(group_column, dropna=False)
+        .agg(
+            count=("residual", "size"),
+            mean_residual_dollars=("residual", "mean"),
+            mae_dollars=("absolute_error", "mean"),
+        )
+        .reset_index()
+    )
+    summary["meets_min_count"] = summary["count"] >= min_count
+    return summary.sort_values(
+        ["meets_min_count", "mae_dollars"],
+        ascending=[False, False],
+    ).reset_index(drop=True)
+
+
 def feature_importance_table(fitted_model: Any, top_n: int = 20) -> pd.DataFrame:
     regressor = fitted_model.regressor_
     preprocessor = regressor.named_steps["preprocessor"].named_steps["columns"]

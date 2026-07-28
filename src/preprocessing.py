@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.compose import ColumnTransformer
@@ -41,21 +42,71 @@ DROP_AFTER_ENGINEERING = (
     "ScreenPorch",
 )
 CATEGORICAL_CODE_COLUMNS = ("MSSubClass", "MoSold")
+STRUCTURAL_ABSENCE_SENTINEL = "NotPresent"
+MISSING_UNKNOWN_SENTINEL = "MissingUnknown"
+STRUCTURAL_ABSENCE_COLUMNS = frozenset(
+    {
+        "Alley",
+        "BsmtQual",
+        "BsmtCond",
+        "BsmtExposure",
+        "BsmtFinType1",
+        "BsmtFinType2",
+        "FireplaceQu",
+        "GarageType",
+        "GarageFinish",
+        "GarageQual",
+        "GarageCond",
+        "PoolQC",
+        "Fence",
+        "MiscFeature",
+        "MasVnrType",
+    }
+)
 ORDINAL_CATEGORIES = {
-    "ExterQual": ["Po", "Fa", "TA", "Gd", "Ex"],
-    "ExterCond": ["Po", "Fa", "TA", "Gd", "Ex"],
-    "BsmtQual": ["NA", "Po", "Fa", "TA", "Gd", "Ex"],
-    "BsmtCond": ["NA", "Po", "Fa", "TA", "Gd", "Ex"],
-    "HeatingQC": ["Po", "Fa", "TA", "Gd", "Ex"],
-    "KitchenQual": ["Po", "Fa", "TA", "Gd", "Ex"],
-    "FireplaceQu": ["NA", "Po", "Fa", "TA", "Gd", "Ex"],
-    "GarageQual": ["NA", "Po", "Fa", "TA", "Gd", "Ex"],
-    "GarageCond": ["NA", "Po", "Fa", "TA", "Gd", "Ex"],
-    "PoolQC": ["NA", "Fa", "TA", "Gd", "Ex"],
-    "Fence": ["NA", "MnWw", "GdWo", "MnPrv", "GdPrv"],
-    "BsmtExposure": ["NA", "No", "Mn", "Av", "Gd"],
-    "Functional": ["Sal", "Sev", "Maj2", "Maj1", "Mod", "Min2", "Min1", "Typ"],
-    "LandSlope": ["Sev", "Mod", "Gtl"],
+    "ExterQual": [MISSING_UNKNOWN_SENTINEL, "Po", "Fa", "TA", "Gd", "Ex"],
+    "ExterCond": [MISSING_UNKNOWN_SENTINEL, "Po", "Fa", "TA", "Gd", "Ex"],
+    "BsmtQual": [STRUCTURAL_ABSENCE_SENTINEL, "Po", "Fa", "TA", "Gd", "Ex"],
+    "BsmtCond": [STRUCTURAL_ABSENCE_SENTINEL, "Po", "Fa", "TA", "Gd", "Ex"],
+    "HeatingQC": [MISSING_UNKNOWN_SENTINEL, "Po", "Fa", "TA", "Gd", "Ex"],
+    "KitchenQual": [MISSING_UNKNOWN_SENTINEL, "Po", "Fa", "TA", "Gd", "Ex"],
+    "FireplaceQu": [STRUCTURAL_ABSENCE_SENTINEL, "Po", "Fa", "TA", "Gd", "Ex"],
+    "GarageQual": [STRUCTURAL_ABSENCE_SENTINEL, "Po", "Fa", "TA", "Gd", "Ex"],
+    "GarageCond": [STRUCTURAL_ABSENCE_SENTINEL, "Po", "Fa", "TA", "Gd", "Ex"],
+    "PoolQC": [STRUCTURAL_ABSENCE_SENTINEL, "Fa", "TA", "Gd", "Ex"],
+    "Fence": [STRUCTURAL_ABSENCE_SENTINEL, "MnWw", "GdWo", "MnPrv", "GdPrv"],
+    "BsmtExposure": [STRUCTURAL_ABSENCE_SENTINEL, "No", "Mn", "Av", "Gd"],
+    "BsmtFinType1": [
+        STRUCTURAL_ABSENCE_SENTINEL,
+        "Unf",
+        "LwQ",
+        "Rec",
+        "BLQ",
+        "ALQ",
+        "GLQ",
+    ],
+    "BsmtFinType2": [
+        STRUCTURAL_ABSENCE_SENTINEL,
+        "Unf",
+        "LwQ",
+        "Rec",
+        "BLQ",
+        "ALQ",
+        "GLQ",
+    ],
+    "GarageFinish": [STRUCTURAL_ABSENCE_SENTINEL, "Unf", "RFn", "Fin"],
+    "Functional": [
+        MISSING_UNKNOWN_SENTINEL,
+        "Sal",
+        "Sev",
+        "Maj2",
+        "Maj1",
+        "Mod",
+        "Min2",
+        "Min1",
+        "Typ",
+    ],
+    "LandSlope": [MISSING_UNKNOWN_SENTINEL, "Sev", "Mod", "Gtl"],
 }
 
 
@@ -108,6 +159,55 @@ class HousingFeatureEngineer(BaseEstimator, TransformerMixin):
         return engineer_features(X)
 
 
+class CategoricalMissingValueFiller(BaseEstimator, TransformerMixin):
+    def fit(self, X: pd.DataFrame, y: object = None) -> "CategoricalMissingValueFiller":
+        return self
+
+    def transform(self, X: pd.DataFrame) -> pd.DataFrame:
+        result = X.copy()
+        categorical_columns = result.select_dtypes(include=["object", "string", "category"])
+        for column in categorical_columns:
+            sentinel = (
+                STRUCTURAL_ABSENCE_SENTINEL
+                if column in STRUCTURAL_ABSENCE_COLUMNS
+                else MISSING_UNKNOWN_SENTINEL
+            )
+            if isinstance(result[column].dtype, pd.CategoricalDtype):
+                if sentinel not in result[column].cat.categories:
+                    result[column] = result[column].cat.add_categories([sentinel])
+            result[column] = result[column].fillna(sentinel)
+        return result
+
+
+class SentinelOneHotEncoder(BaseEstimator, TransformerMixin):
+    def __init__(self, sentinel: str) -> None:
+        self.sentinel = sentinel
+
+    def fit(self, X: pd.DataFrame, y: object = None) -> "SentinelOneHotEncoder":
+        frame = pd.DataFrame(X).copy()
+        sentinel_row = pd.DataFrame(
+            [[self.sentinel] * frame.shape[1]],
+            columns=frame.columns,
+        )
+        augmented = pd.concat([frame, sentinel_row], ignore_index=True)
+        self.encoder_ = OneHotEncoder(handle_unknown="ignore", sparse_output=False).fit(
+            augmented
+        )
+        self.n_features_in_ = frame.shape[1]
+        if all(isinstance(column, str) for column in frame.columns):
+            self.feature_names_in_ = np.asarray(frame.columns, dtype=object)
+        return self
+
+    def transform(self, X: pd.DataFrame) -> np.ndarray:
+        return self.encoder_.transform(X)
+
+    def get_feature_names_out(
+        self,
+        input_features: list[str] | np.ndarray | None = None,
+    ) -> np.ndarray:
+        return self.encoder_.get_feature_names_out(input_features)
+
+
 def build_preprocessor(training_features: pd.DataFrame) -> Pipeline:
     engineered = engineer_features(training_features)
     ordinal_columns = [column for column in ORDINAL_CATEGORIES if column in engineered]
@@ -115,6 +215,12 @@ def build_preprocessor(training_features: pd.DataFrame) -> Pipeline:
         column
         for column in engineered.select_dtypes(include=["object", "string"]).columns
         if column not in ordinal_columns
+    ]
+    nominal_absence_columns = [
+        column for column in nominal_columns if column in STRUCTURAL_ABSENCE_COLUMNS
+    ]
+    nominal_missing_columns = [
+        column for column in nominal_columns if column not in STRUCTURAL_ABSENCE_COLUMNS
     ]
     numeric_columns = [
         column for column in engineered.select_dtypes(include=["number", "bool"]).columns
@@ -125,7 +231,6 @@ def build_preprocessor(training_features: pd.DataFrame) -> Pipeline:
     )
     ordinal = Pipeline(
         [
-            ("imputer", SimpleImputer(strategy="constant", fill_value="NA")),
             (
                 "encoder",
                 OrdinalEncoder(
@@ -136,19 +241,26 @@ def build_preprocessor(training_features: pd.DataFrame) -> Pipeline:
             ),
         ]
     )
-    nominal = Pipeline(
-        [
-            ("imputer", SimpleImputer(strategy="most_frequent")),
-            ("encoder", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
-        ]
+    nominal_absence = Pipeline(
+        [("encoder", SentinelOneHotEncoder(STRUCTURAL_ABSENCE_SENTINEL))]
+    )
+    nominal_missing = Pipeline(
+        [("encoder", SentinelOneHotEncoder(MISSING_UNKNOWN_SENTINEL))]
     )
     columns = ColumnTransformer(
         [
             ("numeric", numeric, numeric_columns),
             ("ordinal", ordinal, ordinal_columns),
-            ("nominal", nominal, nominal_columns),
+            ("nominal_absence", nominal_absence, nominal_absence_columns),
+            ("nominal_missing", nominal_missing, nominal_missing_columns),
         ],
         remainder="drop",
         verbose_feature_names_out=True,
     )
-    return Pipeline([("features", HousingFeatureEngineer()), ("columns", columns)])
+    return Pipeline(
+        [
+            ("features", HousingFeatureEngineer()),
+            ("categorical_missing", CategoricalMissingValueFiller()),
+            ("columns", columns),
+        ]
+    )

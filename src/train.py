@@ -43,6 +43,7 @@ def _wrap_model(preprocessor: Pipeline, model: RegressorMixin) -> TransformedTar
 def build_candidate_models(
     X_train: pd.DataFrame,
     random_state: int = 42,
+    n_jobs: int = 1,
 ) -> dict[str, TransformedTargetRegressor]:
     preprocessor = build_preprocessor(X_train)
     return {
@@ -50,7 +51,11 @@ def build_candidate_models(
         "lasso": _wrap_model(preprocessor, Lasso(alpha=0.001, max_iter=20_000)),
         "random_forest": _wrap_model(
             preprocessor,
-            RandomForestRegressor(n_estimators=300, random_state=random_state, n_jobs=-1),
+            RandomForestRegressor(
+                n_estimators=300,
+                random_state=random_state,
+                n_jobs=n_jobs,
+            ),
         ),
         "gradient_boosting": _wrap_model(
             preprocessor,
@@ -82,6 +87,7 @@ def tune_models(
     y_train: pd.Series,
     n_splits: int = 5,
     random_state: int = 42,
+    n_jobs: int = 1,
 ) -> tuple[dict[str, GridSearchCV], pd.DataFrame]:
     scorer = make_scorer(rmsle, greater_is_better=False)
     folds = KFold(n_splits=n_splits, shuffle=True, random_state=random_state)
@@ -94,7 +100,7 @@ def tune_models(
             param_grid=parameter_grids[name],
             scoring=scorer,
             cv=folds,
-            n_jobs=-1,
+            n_jobs=n_jobs,
             refit=True,
             return_train_score=False,
         )
@@ -115,4 +121,9 @@ def tune_models(
 
 
 def select_best_search(searches: Mapping[str, Any]) -> tuple[str, Any]:
-    return max(searches.items(), key=lambda item: item[1].best_score_)
+    finite_searches = [
+        item for item in searches.items() if np.isfinite(float(item[1].best_score_))
+    ]
+    if not finite_searches:
+        raise ValueError("Cannot select a model: no finite best_score_ values were found")
+    return max(finite_searches, key=lambda item: item[1].best_score_)

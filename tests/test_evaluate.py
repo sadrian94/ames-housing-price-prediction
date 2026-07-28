@@ -11,6 +11,7 @@ from src.evaluate import (
     evaluate_holdout,
     feature_importance_table,
     rmsle,
+    summarize_group_errors,
 )
 from src.train import build_candidate_models, split_training_frame
 
@@ -60,6 +61,32 @@ def test_error_analysis_preserves_row_identity() -> None:
 
     assert errors.index.tolist() == [7, 9]
     assert {"actual", "predicted", "residual", "absolute_error", "Neighborhood"}.issubset(errors)
+
+
+def test_group_error_summary_reports_bias_mae_and_small_sample_status() -> None:
+    errors = pd.DataFrame(
+        {
+            "Neighborhood": ["A", "A", "A", "B"],
+            "residual": [100.0, -50.0, 0.0, 200.0],
+            "absolute_error": [100.0, 50.0, 0.0, 200.0],
+        }
+    )
+
+    summary = summarize_group_errors(errors, "Neighborhood", min_count=2).set_index(
+        "Neighborhood"
+    )
+
+    assert summary.columns.tolist() == [
+        "count",
+        "mean_residual_dollars",
+        "mae_dollars",
+        "meets_min_count",
+    ]
+    assert summary.loc["A", "count"] == 3
+    assert summary.loc["A", "mean_residual_dollars"] == pytest.approx(50.0 / 3.0)
+    assert summary.loc["A", "mae_dollars"] == pytest.approx(50.0)
+    assert bool(summary.loc["A", "meets_min_count"])
+    assert not bool(summary.loc["B", "meets_min_count"])
 
 
 def test_feature_importance_table_uses_fitted_pipeline_feature_names(
