@@ -1,0 +1,7 @@
+{
+  "best_model": "gradient_boosting",
+  "rmsle": 0.13154885366366917,
+  "mae_dollars": 15673.83305651038,
+  "rmse_dollars": 25919.669737949942,
+  "r2": 0.9124119025479136
+}
