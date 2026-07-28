@@ -2,8 +2,15 @@ from __future__ import annotations
 
 import pandas as pd
 from sklearn.compose import TransformedTargetRegressor
+from sklearn.dummy import DummyRegressor
 
-from src.train import build_candidate_models, candidate_parameter_grids, split_training_frame
+from src.train import (
+    build_candidate_models,
+    candidate_parameter_grids,
+    select_best_search,
+    split_training_frame,
+    tune_models,
+)
 
 
 def test_split_training_frame_is_reproducible_and_excludes_identity(
@@ -39,3 +46,25 @@ def test_parameter_grids_match_candidate_names() -> None:
         "random_forest",
         "gradient_boosting",
     }
+
+
+def test_select_best_search_uses_highest_negative_rmsle_score() -> None:
+    class Search:
+        def __init__(self, score: float) -> None:
+            self.best_score_ = score
+
+    name, search = select_best_search({"worse": Search(-0.20), "better": Search(-0.10)})
+
+    assert name == "better"
+    assert search.best_score_ == -0.10
+
+
+def test_tune_models_returns_sorted_comparison(housing_frame: pd.DataFrame) -> None:
+    X_train, _, y_train, _ = split_training_frame(housing_frame)
+    X_train = X_train[["OverallQual", "GrLivArea"]]
+    models = {"dummy": DummyRegressor(strategy="mean")}
+    searches, comparison = tune_models(models, {"dummy": {}}, X_train, y_train, n_splits=2)
+
+    assert set(searches) == {"dummy"}
+    assert comparison["model"].tolist() == ["dummy"]
+    assert comparison.loc[0, "cv_rmsle_mean"] >= 0

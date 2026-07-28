@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -8,9 +9,11 @@ from sklearn.base import RegressorMixin, clone
 from sklearn.compose import TransformedTargetRegressor
 from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
 from sklearn.linear_model import Lasso, LinearRegression
-from sklearn.model_selection import train_test_split
+from sklearn.metrics import make_scorer
+from sklearn.model_selection import GridSearchCV, KFold, train_test_split
 from sklearn.pipeline import Pipeline
 
+from src.evaluate import rmsle
 from src.preprocessing import ID_COLUMN, TARGET_COLUMN, build_preprocessor, validate_training_frame
 
 
@@ -70,3 +73,46 @@ def candidate_parameter_grids() -> Mapping[str, dict[str, list[object]]]:
             "regressor__model__max_depth": [2, 3],
         },
     }
+
+
+def tune_models(
+    models: Mapping[str, RegressorMixin],
+    parameter_grids: Mapping[str, dict[str, list[object]]],
+    X_train: pd.DataFrame,
+    y_train: pd.Series,
+    n_splits: int = 5,
+    random_state: int = 42,
+) -> tuple[dict[str, GridSearchCV], pd.DataFrame]:
+    scorer = make_scorer(rmsle, greater_is_better=False)
+    folds = KFold(n_splits=n_splits, shuffle=True, random_state=random_state)
+    searches: dict[str, GridSearchCV] = {}
+    rows: list[dict[str, Any]] = []
+
+    for name, model in models.items():
+        search = GridSearchCV(
+            estimator=model,
+            param_grid=parameter_grids[name],
+            scoring=scorer,
+            cv=folds,
+            n_jobs=-1,
+            refit=True,
+            return_train_score=False,
+        )
+        search.fit(X_train, y_train)
+        searches[name] = search
+        best_index = search.best_index_
+        rows.append(
+            {
+                "model": name,
+                "cv_rmsle_mean": -float(search.best_score_),
+                "cv_rmsle_std": float(search.cv_results_["std_test_score"][best_index]),
+                "best_parameters": search.best_params_,
+            }
+        )
+
+    comparison = pd.DataFrame(rows).sort_values("cv_rmsle_mean").reset_index(drop=True)
+    return searches, comparison
+
+
+def select_best_search(searches: Mapping[str, Any]) -> tuple[str, Any]:
+    return max(searches.items(), key=lambda item: item[1].best_score_)
