@@ -213,7 +213,9 @@ def build_preprocessor(training_features: pd.DataFrame) -> Pipeline:
     ordinal_columns = [column for column in ORDINAL_CATEGORIES if column in engineered]
     nominal_columns = [
         column
-        for column in engineered.select_dtypes(include=["object", "string"]).columns
+        for column in engineered.select_dtypes(
+            include=["object", "string", "category"]
+        ).columns
         if column not in ordinal_columns
     ]
     nominal_absence_columns = [

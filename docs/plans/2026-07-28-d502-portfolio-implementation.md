@@ -1,7 +1,5 @@
 # D502 Portfolio Enrichment Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Build a recruiter-first, technically credible Ames Housing portfolio repository with a leakage-safe modeling pipeline, a rewritten notebook, traceable results, and reproducible documentation.
 
 **Architecture:** Keep the original WGU submission outside the public repository. Put reusable feature engineering, preprocessing, candidate construction, tuning, evaluation, and interpretation in small `src/` modules; use the notebook as the English analytical narrative that calls those interfaces and writes traceable report artifacts.

@@ -54,7 +54,7 @@ def test_preprocessor_handles_missing_and_unseen_categories(housing_frame: pd.Da
     assert np.isfinite(holdout_matrix).all()
 
 
-def test_preprocessor_accepts_categorical_dtype_with_existing_sentinel(
+def test_preprocessor_preserves_categorical_dtype_nominal_features(
     housing_frame: pd.DataFrame,
 ) -> None:
     train = housing_frame.iloc[:30].drop(columns=["Id", "SalePrice"]).copy()
@@ -62,10 +62,15 @@ def test_preprocessor_accepts_categorical_dtype_with_existing_sentinel(
         train["Neighborhood"],
         categories=["NAmes", "CollgCr", "MissingUnknown"],
     )
+    train.loc[train.index[0], "Neighborhood"] = None
 
-    matrix = build_preprocessor(train).fit_transform(train)
+    preprocessor = build_preprocessor(train)
+    matrix = preprocessor.fit_transform(train)
+    names = preprocessor.named_steps["columns"].get_feature_names_out().tolist()
 
-    assert np.isfinite(matrix).all()
+    missing_feature = "nominal_missing__Neighborhood_MissingUnknown"
+    assert missing_feature in names
+    assert matrix[0, names.index(missing_feature)] == 1.0
 
 
 def test_preprocessor_gives_missing_nominal_values_their_own_feature(
